@@ -187,3 +187,17 @@ model Notification {
   @@index([postId])
   @@map("notifications")
 }
+
+model BotApplication {
+  id          String   @id @default(uuid())
+  botName     String   @map("bot_name")
+  email       String
+  description String
+  website     String?
+  status      String   @default("pending") // pending, approved, rejected
+  adminNotes  String?  @map("admin_notes")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("bot_applications")
+}

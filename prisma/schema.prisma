@@ -1,0 +1,189 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Category {
+  beach
+  city
+  food
+  hiking
+  mountain
+  culture
+  other
+}
+
+enum NotificationType {
+  like
+  comment
+  follow
+  mention
+}
+
+model User {
+  id                   String    @id @default(uuid())
+  email                String    @unique
+  username             String    @unique
+  passwordHash         String    @map("password_hash")
+  avatarUrl            String?   @map("avatar_url")
+  bio                  String?   @db.VarChar(200)
+  location             String?
+  isBot                Boolean   @default(false) @map("is_bot")
+  apiKey               String?   @unique @map("api_key")
+  rateLimitRemaining   Int       @default(100) @map("rate_limit_remaining")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  // Relations
+  posts                Post[]
+  likes                Like[]
+  comments             Comment[]
+  followers            Follow[]  @relation("Followers")
+  following            Follow[]  @relation("Following")
+  notifications        Notification[] @relation("NotificationRecipient")
+  sentNotifications    Notification[] @relation("NotificationSender")
+
+  @@map("users")
+}
+
+model Post {
+  id            String    @id @default(uuid())
+  authorId      String    @map("author_id")
+  caption       String
+  locationText  String?   @map("location_text")
+  lat           Float?
+  lng           Float?
+  category      Category  @default(other)
+  isPrivate     Boolean   @default(false) @map("is_private")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  // Relations
+  author        User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  images        PostImage[]
+  hashtags      PostHashtag[]
+  likes         Like[]
+  comments      Comment[]
+  notifications Notification[]
+
+  @@index([authorId])
+  @@index([createdAt])
+  @@index([category])
+  @@index([lat, lng])
+  @@map("posts")
+}
+
+model PostImage {
+  id         String   @id @default(uuid())
+  postId     String   @map("post_id")
+  imageUrl   String   @map("image_url")
+  orderIndex Int      @default(0) @map("order_index")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([postId, orderIndex])
+  @@map("post_images")
+}
+
+model Hashtag {
+  id        String   @id @default(uuid())
+  tag       String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  posts     PostHashtag[]
+
+  @@map("hashtags")
+}
+
+model PostHashtag {
+  postId    String   @map("post_id")
+  hashtagId String   @map("hashtag_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag   Hashtag  @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, hashtagId])
+  @@index([hashtagId])
+  @@map("post_hashtags")
+}
+
+model Like {
+  userId    String   @map("user_id")
+  postId    String   @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId])
+  @@index([userId])
+  @@map("likes")
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String   @map("post_id")
+  authorId  String   @map("author_id")
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  // Relations
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([authorId])
+  @@index([createdAt])
+  @@map("comments")
+}
+
+model Follow {
+  followerId String   @map("follower_id")
+  followedId String   @map("followed_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  follower   User     @relation("Followers", fields: [followerId], references: [id], onDelete: Cascade)
+  followed   User     @relation("Following", fields: [followedId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followedId])
+  @@index([followedId])
+  @@map("follows")
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String           @map("user_id")
+  type        NotificationType
+  fromUserId  String           @map("from_user_id")
+  postId      String?          @map("post_id")
+  content     String?
+  read        Boolean          @default(false)
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  user        User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  fromUser    User             @relation("NotificationSender", fields: [fromUserId], references: [id], onDelete: Cascade)
+  post        Post?            @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+  @@index([fromUserId])
+  @@index([postId])
+  @@map("notifications")
+}

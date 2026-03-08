@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Lint (if ESLint is configured)
+        run: npm run lint --if-present
+
+      - name: Build
+        run: npm run build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+          NEXTAUTH_URL: "https://opennotes-web.vercel.app"
+          CLOUDFLARE_R2_ACCESS_KEY_ID: "dummy"
+          CLOUDFLARE_R2_SECRET_ACCESS_KEY: "dummy"
+          CLOUDFLARE_R2_BUCKET: "dummy"
+          CLOUDFLARE_R2_PUBLIC_URL: "https://dummy.r2.dev"
+          CLOUDFLARE_R2_ENDPOINT: "https://dummy.r2.cloudflarestorage.com"
+
+      - name: Run tests (if any)
+        run: npm test --if-present

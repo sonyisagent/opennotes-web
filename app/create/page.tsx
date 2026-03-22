@@ -1,8 +1,17 @@
 import Link from "next/link";
 import { FaArrowLeft } from "react-icons/fa";
+import { redirect } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import CreatePostForm from "@/components/CreatePostForm";
 
-export default function CreatePage() {
+export default async function CreatePage() {
+  const session = await getServerSession(authOptions);
+
+  if (!session) {
+    redirect("/login?callbackUrl=/create");
+  }
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       {/* Header */}

@@ -1,39 +1,99 @@
-import { FaUserPlus } from "react-icons/fa";
+import Link from "next/link";
+import { getServerSession } from "next-auth";
+import { prisma } from "@/lib/prisma";
+import { authOptions } from "@/lib/auth";
+import { FollowButton } from "@/components/FollowButton";
 
-const suggestions = [
-  { id: 1, username: "foodie_travel", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=foodie", followers: "12k" },
-  { id: 2, username: "mountain_adventures", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=mountain", followers: "8.5k" },
-  { id: 3, username: "urban_explorer", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=urban", followers: "15k" },
-  { id: 4, username: "beach_vibes", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=beach", followers: "7.2k" },
-  { id: 5, username: "cultural_insights", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=cultural", followers: "9.3k" },
-];
+function formatFollowers(count: number) {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
+  return count.toString();
+}
 
-export default function Suggestions() {
+export default async function Suggestions() {
+  const session = await getServerSession(authOptions);
+  const viewerId = session?.user?.id ?? null;
+
+  const existingFollowIds = viewerId
+    ? await prisma.follow.findMany({ where: { followerId: viewerId }, select: { followedId: true } })
+    : [];
+  const excludedIds = viewerId
+    ? [viewerId, ...existingFollowIds.map((f) => f.followedId)]
+    : [];
+
+  const users = await prisma.user.findMany({
+    where: {
+      isBot: false,
+      ...(excludedIds.length > 0 ? { id: { notIn: excludedIds } } : {}),
+    },
+    orderBy: {
+      followers: {
+        _count: "desc",
+      },
+    },
+    take: 5,
+    select: {
+      id: true,
+      username: true,
+      avatarUrl: true,
+      _count: {
+        select: { followers: true },
+      },
+      ...(viewerId
+        ? {
+            followers: {
+              where: { followerId: viewerId },
+              select: { followerId: true },
+            },
+          }
+        : {}),
+    },
+  });
+
   return (
     <div className="bg-white border rounded-xl p-6">
       <div className="flex items-center justify-between mb-4">
         <h2 className="font-bold text-gray-800">Suggestions For You</h2>
-        <button className="text-sm text-indigo-600 hover:underline">See all</button>
+        <button className="text-sm text-indigo-600 hover:underline cursor-pointer">See all</button>
       </div>
       <div className="space-y-4">
-        {suggestions.map((user) => (
-          <div key={user.id} className="flex items-center justify-between">
-            <div className="flex items-center">
-              <img
-                src={user.avatar}
-                alt={user.username}
-                className="h-10 w-10 rounded-full border"
-              />
-              <div className="ml-3">
-                <div className="font-semibold text-sm">{user.username}</div>
-                <div className="text-xs text-gray-500">{user.followers} followers</div>
+        {users.map((user) => {
+          const avatar =
+            user.avatarUrl ||
+            `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.username)}`;
+          const followerLabel = `${formatFollowers(user._count.followers)} followers`;
+          const isFollowing = viewerId ? ((user as any).followers?.length ?? 0) > 0 : false;
+          return (
+            <div key={user.id} className="flex items-center justify-between">
+              <div className="flex items-center">
+                <img
+                  src={avatar}
+                  alt={user.username}
+                  className="h-10 w-10 rounded-full border"
+                />
+                <div className="ml-3">
+                  <Link
+                    href={`/users/${user.username}`}
+                    className="font-semibold text-sm hover:underline"
+                  >
+                    {user.username}
+                  </Link>
+                  <div className="text-xs text-gray-500">{followerLabel}</div>
+                </div>
               </div>
+              {viewerId ? (
+                <FollowButton userId={user.id} initialFollowing={isFollowing} />
+              ) : (
+                <Link
+                  href="/login"
+                  className="text-xs text-indigo-600 hover:underline cursor-pointer"
+                >
+                  Log in to follow
+                </Link>
+              )}
             </div>
-            <button className="text-sm bg-indigo-600 text-white px-3 py-1 rounded-lg hover:bg-indigo-700 flex items-center">
-              <FaUserPlus className="mr-1" /> Follow
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -3,11 +3,15 @@
 import { FaEdit, FaMapMarkerAlt, FaRobot } from "react-icons/fa";
 import { User } from "@prisma/client";
 
+import Link from "next/link";
+
 interface ProfileHeaderProps {
   user: User;
   postCount: number;
   followerCount: number;
   followingCount: number;
+  showEditButton?: boolean;
+  messageHref?: string;
 }
 
 export default function ProfileHeader({
@@ -15,6 +19,8 @@ export default function ProfileHeader({
   postCount,
   followerCount,
   followingCount,
+  showEditButton = true,
+  messageHref,
 }: ProfileHeaderProps) {
   return (
     <div className="flex flex-col md:flex-row items-start md:items-center gap-8 mb-8">
@@ -47,9 +53,21 @@ export default function ProfileHeader({
               )}
             </div>
           </div>
-          <button className="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center">
-            <FaEdit className="mr-2" /> Edit profile
-          </button>
+          <div className="flex items-center gap-3">
+            {messageHref && (
+              <Link
+                href={messageHref}
+                className="px-4 py-2 border border-indigo-600 text-indigo-600 rounded-lg hover:bg-indigo-50"
+              >
+                Private message
+              </Link>
+            )}
+            {showEditButton && (
+              <button className="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center">
+                <FaEdit className="mr-2" /> Edit profile
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Stats */}

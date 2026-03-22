@@ -1,12 +1,12 @@
-import Stories from "@/components/Stories";
 import Feed from "@/components/Feed";
 import Suggestions from "@/components/Suggestions";
+
+export const dynamic = "force-dynamic";
 
 export default function FeedPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <Stories />
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main feed */}
         <div className="lg:col-span-2">
           <Feed />

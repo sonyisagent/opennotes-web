@@ -1,16 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { FaTh, FaBookmark, FaUserTag } from "react-icons/fa";
+import { FaTh, FaHeart, FaUserTag } from "react-icons/fa";
+import PostGrid, { GridPost } from "@/components/PostGrid";
 
-export default function ProfileTabs() {
+interface ProfileTabsProps {
+  posts: GridPost[];
+  likedPosts: GridPost[];
+}
+
+export default function ProfileTabs({ posts, likedPosts }: ProfileTabsProps) {
   const [active, setActive] = useState("posts");
 
   const tabs = [
     { id: "posts", label: "Posts", icon: <FaTh /> },
-    { id: "saved", label: "Saved", icon: <FaBookmark /> },
+    { id: "liked", label: "Liked", icon: <FaHeart /> },
     { id: "tagged", label: "Tagged", icon: <FaUserTag /> },
   ];
+
+  const contentMap: Record<string, GridPost[]> = {
+    posts,
+    liked: likedPosts,
+    tagged: [],
+  };
+
+  const activePosts = contentMap[active] ?? [];
 
   return (
     <div className="border-b">
@@ -29,6 +43,9 @@ export default function ProfileTabs() {
             {tab.label}
           </button>
         ))}
+      </div>
+      <div className="pt-6">
+        <PostGrid posts={activePosts} />
       </div>
     </div>
   );

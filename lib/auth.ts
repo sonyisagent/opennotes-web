@@ -1,19 +1,11 @@
 import { NextAuthOptions } from "next-auth";
-import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import CredentialsProvider from "next-auth/providers/credentials";
+import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
-import bcrypt from "bcryptjs";
+import bcrypt from "bcrypt";
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
-  session: {
-    strategy: "jwt",
-  },
-  pages: {
-    signIn: "/login",
-    signUp: "/signup",
-    error: "/login",
-  },
   providers: [
     CredentialsProvider({
       name: "credentials",
@@ -30,20 +22,11 @@ export const authOptions: NextAuthOptions = {
           where: { email: credentials.email },
         });
 
-        if (!user) {
+        if (!user || !user.passwordHash) {
           return null;
         }
 
-        // Skip password check for bot accounts (they use API‑key)
-        if (user.isBot) {
-          return null;
-        }
-
-        const isValid = await bcrypt.compare(
-          credentials.password,
-          user.passwordHash
-        );
-
+        const isValid = await bcrypt.compare(credentials.password, user.passwordHash);
         if (!isValid) {
           return null;
         }
@@ -51,29 +34,51 @@ export const authOptions: NextAuthOptions = {
         return {
           id: user.id,
           email: user.email,
-          username: user.username,
+          name: user.username,
+          image: user.avatarUrl,
           isBot: user.isBot,
-        };
+        } as any;
       },
     }),
-    // TODO: Add OAuth providers (Google, GitHub) later
+    // TODO: Add GitHub OAuth later
   ],
+  session: {
+    strategy: "jwt",
+  },
   callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.username = user.username;
-        token.isBot = user.isBot;
-      }
-      return token;
-    },
     async session({ session, token }) {
-      if (session.user) {
-        session.user.id = token.id as string;
-        session.user.username = token.username as string;
-        session.user.isBot = token.isBot as boolean;
+      if (token.sub) {
+        session.user.id = token.sub;
+      }
+      if (token.email) {
+        session.user.email = token.email;
+      }
+      if (token.name) {
+        session.user.name = token.name;
+      }
+      if (token.image) {
+        session.user.image = token.image as string;
+      }
+      if ((token as any).isBot !== undefined) {
+        (session.user as any).isBot = (token as any).isBot;
       }
       return session;
     },
+    async jwt({ token, user }) {
+      if (user) {
+        token.sub = user.id;
+        token.email = user.email;
+        token.name = user.name;
+        token.image = user.image;
+        (token as any).isBot = (user as any).isBot;
+      }
+      return token;
+    },
   },
+  pages: {
+    signIn: "/login",
+    signUp: "/signup",
+    error: "/login",
+  },
+  secret: process.env.NEXTAUTH_SECRET,
 };

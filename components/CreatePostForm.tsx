@@ -1,131 +1,262 @@
 "use client";
 
 import { useState } from "react";
-import { FaImage, FaMapMarkerAlt, FaHashtag, FaPaperPlane } from "react-icons/fa";
+import { useRouter } from "next/navigation";
+
+type CategoryOption =
+  | "beach"
+  | "city"
+  | "food"
+  | "hiking"
+  | "mountain"
+  | "culture"
+  | "other";
+
+const CATEGORIES: CategoryOption[] = [
+  "beach",
+  "city",
+  "food",
+  "hiking",
+  "mountain",
+  "culture",
+  "other",
+];
 
 export default function CreatePostForm() {
+  const router = useRouter();
   const [caption, setCaption] = useState("");
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [location, setLocation] = useState("");
-  const [category, setCategory] = useState("");
-  const [images, setImages] = useState<File[]>([]);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const [category, setCategory] = useState<CategoryOption | "">("");
+  const [hashtags, setHashtags] = useState<string[]>([]);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [isDraft, setIsDraft] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    setImages(files);
-    const urls = files.map((file) => URL.createObjectURL(file));
-    setPreviewUrls(urls);
+    const newFiles = [...selectedFiles, ...files].slice(0, 5);
+    setSelectedFiles(newFiles);
+    setUploadProgress(new Array(newFiles.length).fill(0));
+  };
+
+  const removeFile = (index: number) => {
+    const newFiles = selectedFiles.filter((_, i) => i !== index);
+    setSelectedFiles(newFiles);
+    setUploadProgress(new Array(newFiles.length).fill(0));
+  };
+
+  const uploadFile = async (file: File, index: number) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    return new Promise<string>((resolve, reject) => {
+      xhr.upload.addEventListener("progress", (event) => {
+        if (event.lengthComputable) {
+          const percent = Math.round((event.loaded / event.total) * 100);
+          setUploadProgress((prev) => {
+            const copy = [...prev];
+            copy[index] = percent;
+            return copy;
+          });
+        }
+      });
+
+      xhr.addEventListener("load", () => {
+        if (xhr.status === 200) {
+          const result = JSON.parse(xhr.responseText);
+          resolve(result.url as string);
+        } else {
+          reject(new Error(`Upload failed: ${xhr.statusText}`));
+        }
+      });
+
+      xhr.addEventListener("error", () => reject(new Error("Network error")));
+      xhr.open("POST", "/api/upload");
+      xhr.send(formData);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setUploading(true);
-    // In a real app, upload images and create post via API
-    console.log({ caption, location, category, images });
-    setTimeout(() => {
-      alert("Post created (simulated)");
-      setUploading(false);
+    setError(null);
+    setSuccess(null);
+
+    if (!caption.trim()) {
+      setError("Please add a caption.");
+      return;
+    }
+
+    if (selectedFiles.length === 0) {
+      setError("Please select at least one image.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const imageUrls: string[] = [];
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const url = await uploadFile(selectedFiles[i], i);
+        imageUrls.push(url);
+      }
+
+      const payload = {
+        caption: caption.trim(),
+        imageUrls,
+        location: location ? { text: location } : null,
+        category: category || undefined,
+        hashtags,
+        isPrivate,
+        isDraft,
+      };
+
+      const res = await fetch("/api/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to create post");
+      }
+
+      setSuccess(isDraft ? "Draft saved" : "Post published");
       setCaption("");
+      setSelectedFiles([]);
+      setUploadProgress([]);
       setLocation("");
       setCategory("");
-      setImages([]);
-      setPreviewUrls([]);
-    }, 1500);
+      setHashtags([]);
+      setIsPrivate(false);
+      setIsDraft(false);
+
+      if (!isDraft) {
+        router.push("/feed");
+        router.refresh();
+        return;
+      }
+
+      router.refresh();
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || "Something went wrong");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Image upload */}
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
-          Upload photos
-        </label>
-        <div className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center">
-          <FaImage className="h-12 w-12 text-gray-400 mx-auto" />
-          <p className="mt-2 text-gray-600">Drag & drop or click to browse</p>
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={handleImageChange}
-            className="mt-4 mx-auto block"
-          />
-          <p className="text-xs text-gray-500 mt-2">Up to 10 images, 5MB each</p>
-        </div>
-        {previewUrls.length > 0 && (
-          <div className="mt-4 grid grid-cols-3 gap-4">
-            {previewUrls.map((url, idx) => (
-              <img
-                key={idx}
-                src={url}
-                alt={`Preview ${idx}`}
-                className="h-32 w-full object-cover rounded-lg"
-              />
+        <label className="block text-sm font-medium mb-2">Caption</label>
+        <textarea
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          className="w-full p-3 border rounded-lg"
+          rows={4}
+          placeholder="Share your story..."
+          maxLength={750}
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Images (up to 5)</label>
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleFileSelect}
+          className="w-full p-2 border rounded"
+          disabled={selectedFiles.length >= 5}
+        />
+        {selectedFiles.length > 0 && (
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            {selectedFiles.map((file, index) => (
+              <div key={index} className="relative border rounded overflow-hidden">
+                <img
+                  src={URL.createObjectURL(file)}
+                  alt={`preview-${index}`}
+                  className="w-full h-32 object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeFile(index)}
+                  className="absolute top-1 right-1 bg-black/60 text-white rounded-full w-6 h-6"
+                >
+                  ×
+                </button>
+                {uploadProgress[index] > 0 && uploadProgress[index] < 100 && (
+                  <div className="absolute bottom-0 left-0 right-0 bg-gray-200">
+                    <div
+                      className="bg-blue-500 h-1"
+                      style={{ width: `${uploadProgress[index]}%` }}
+                    />
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* Caption */}
       <div>
-        <label htmlFor="caption" className="block text-sm font-medium text-gray-700 mb-2">
-          Caption
-        </label>
-        <textarea
-          id="caption"
-          rows={4}
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          className="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          placeholder="Share your experience..."
-        />
-      </div>
-
-      {/* Location */}
-      <div>
-        <label htmlFor="location" className="block text-sm font-medium text-gray-700 mb-2">
-          <FaMapMarkerAlt className="inline mr-2" />
-          Location
-        </label>
+        <label className="block text-sm font-medium mb-2">Location</label>
         <input
-          id="location"
           type="text"
           value={location}
           onChange={(e) => setLocation(e.target.value)}
-          className="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          placeholder="Where was this?"
+          className="w-full p-3 border rounded-lg"
+          placeholder="City, Country or specific place"
         />
       </div>
 
-      {/* Category / Hashtags */}
       <div>
-        <label htmlFor="category" className="block text-sm font-medium text-gray-700 mb-2">
-          <FaHashtag className="inline mr-2" />
-          Category
-        </label>
+        <label className="block text-sm font-medium mb-2">Category</label>
         <select
-          id="category"
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          onChange={(e) => setCategory(e.target.value as CategoryOption | "")}
+          className="w-full p-3 border rounded-lg"
         >
-          <option value="">Select a category</option>
-          <option value="travel">Travel</option>
-          <option value="food">Food</option>
-          <option value="hiking">Hiking</option>
-          <option value="city">City</option>
-          <option value="beach">Beach</option>
-          <option value="nature">Nature</option>
-          <option value="culture">Culture</option>
+          <option value="">Select category (optional)</option>
+          {CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
         </select>
-        <div className="mt-2 flex flex-wrap gap-2">
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Hashtags</label>
+        <input
+          type="text"
+          value={hashtags.map((tag) => `#${tag}`).join(", ")}
+          onChange={(e) =>
+            setHashtags(
+              e.target
+                .value
+                .split(",")
+                .map((tag) => tag.trim().replace(/^#/, ""))
+                .filter(Boolean)
+            )
+          }
+          className="w-full p-3 border rounded-lg"
+          placeholder="#travel, #foodie"
+        />
+        <div className="flex flex-wrap gap-2 mt-2">
           {["#wanderlust", "#travelgram", "#adventure", "#photography"].map((tag) => (
             <button
               key={tag}
               type="button"
-              onClick={() => setCaption((prev) => `${prev} ${tag}`)}
-              className="text-sm bg-gray-100 text-gray-800 px-3 py-1 rounded-full hover:bg-gray-200"
+              onClick={() =>
+                setHashtags((prev) => Array.from(new Set([...prev, tag.replace(/^#/, "")])))}
+              className="text-xs bg-gray-100 px-3 py-1 rounded-full hover:bg-gray-200"
             >
               {tag}
             </button>
@@ -133,14 +264,34 @@ export default function CreatePostForm() {
         </div>
       </div>
 
-      {/* Submit */}
+      <div className="flex flex-wrap gap-6 text-sm">
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={isPrivate}
+            onChange={(e) => setIsPrivate(e.target.checked)}
+          />
+          <span>Private (visible only to you)</span>
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={isDraft}
+            onChange={(e) => setIsDraft(e.target.checked)}
+          />
+          <span>Save as draft</span>
+        </label>
+      </div>
+
+      {error && <p className="p-3 bg-red-100 text-red-700 rounded">{error}</p>}
+      {success && <p className="p-3 bg-green-100 text-green-700 rounded">{success}</p>}
+
       <button
         type="submit"
-        disabled={uploading || images.length === 0}
-        className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg flex items-center justify-center disabled:opacity-50"
+        disabled={isSubmitting}
+        className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 disabled:opacity-50"
       >
-        <FaPaperPlane className="mr-2" />
-        {uploading ? "Publishing..." : "Publish Post"}
+        {isSubmitting ? "Submitting..." : isDraft ? "Save draft" : "Publish"}
       </button>
     </form>
   );

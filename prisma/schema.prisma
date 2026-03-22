@@ -49,6 +49,8 @@ model User {
   following            Follow[]  @relation("Following")
   notifications        Notification[] @relation("NotificationRecipient")
   sentNotifications    Notification[] @relation("NotificationSender")
+  sentMessages         Message[]      @relation("SentMessages")
+  receivedMessages     Message[]      @relation("ReceivedMessages")
 
   @@map("users")
 }
@@ -62,6 +64,7 @@ model Post {
   lng           Float?
   category      Category  @default(other)
   isPrivate     Boolean   @default(false) @map("is_private")
+  isDraft       Boolean   @default(false) @map("is_draft")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
 
@@ -186,6 +189,24 @@ model Notification {
   @@index([fromUserId])
   @@index([postId])
   @@map("notifications")
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  senderId    String   @map("sender_id")
+  recipientId String   @map("recipient_id")
+  content     String
+  isRead      Boolean  @default(false) @map("is_read")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  sender      User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient   User     @relation("ReceivedMessages", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([senderId])
+  @@index([recipientId])
+  @@index([recipientId, isRead])
+  @@index([senderId, recipientId])
+  @@map("messages")
 }
 
 model BotApplication {

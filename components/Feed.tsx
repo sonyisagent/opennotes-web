@@ -1,72 +1,90 @@
+import { getServerSession } from "next-auth";
 import PostCard from "./PostCard";
+import { prisma } from "@/lib/prisma";
+import { authOptions } from "@/lib/auth";
 
-const mockPosts = [
-  {
-    id: 1,
-    username: "traveler_jane",
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=traveler_jane",
-    location: "Kyoto, Japan",
-    imageUrl: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80",
-    caption: "Cherry blossoms in full bloom at Maruyama Park. Absolutely magical!",
-    likes: 1245,
-    comments: 89,
-    timeAgo: "2 hours ago",
-    category: "japan",
-  },
-  {
-    id: 2,
-    username: "wanderlust_bob",
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=wanderlust_bob",
-    location: "Swiss Alps",
-    imageUrl: "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80",
-    caption: "Morning hike with breathtaking views. The air is so crisp up here.",
-    likes: 876,
-    comments: 42,
-    timeAgo: "5 hours ago",
-    category: "hiking",
-  },
-  {
-    id: 3,
-    username: "city_explorer",
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=city_explorer",
-    location: "New York City",
-    imageUrl: "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80",
-    caption: "Sunset over the skyline from Brooklyn Bridge.",
-    likes: 2100,
-    comments: 120,
-    timeAgo: "1 day ago",
-    category: "city",
-  },
-  {
-    id: 4,
-    username: "beach_lover",
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=beach_lover",
-    location: "Bali, Indonesia",
-    imageUrl: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80",
-    caption: "Perfect waves for surfing at Uluwatu.",
-    likes: 543,
-    comments: 31,
-    timeAgo: "2 days ago",
-    category: "beach",
-  },
-];
+export default async function Feed() {
+  const session = await getServerSession(authOptions);
+  const viewerId = session?.user?.id ?? null;
 
-export default function Feed() {
+  const posts = await prisma.post.findMany({
+    where: {
+      isDraft: false,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    include: {
+      author: {
+        select: {
+          username: true,
+          avatarUrl: true,
+          isBot: true,
+        },
+      },
+      images: {
+        orderBy: { orderIndex: "asc" },
+        select: { id: true, imageUrl: true },
+      },
+      hashtags: {
+        select: {
+          hashtag: {
+            select: { tag: true },
+          },
+        },
+      },
+      comments: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        include: {
+          author: {
+            select: { username: true, avatarUrl: true, isBot: true },
+          },
+        },
+      },
+      _count: {
+        select: { likes: true, comments: true },
+      },
+      ...(viewerId
+        ? {
+            likes: {
+              where: { userId: viewerId },
+              select: { userId: true },
+            },
+          }
+        : {}),
+    },
+  });
+
+  if (posts.length === 0) {
+    return (
+      <div className="border rounded-xl bg-white shadow-sm p-8 text-center text-gray-600">
+        <h3 className="text-xl font-semibold">No posts yet</h3>
+        <p className="mt-2">Be the first to share a travel story.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto py-8">
       <div className="space-y-8">
-        {mockPosts.map((post) => (
+        {posts.map((post) => (
           <PostCard
             key={post.id}
-            username={post.username}
-            avatarUrl={post.avatarUrl}
-            location={post.location}
-            imageUrl={post.imageUrl}
-            caption={post.caption}
-            likes={post.likes}
-            comments={post.comments}
-            timeAgo={post.timeAgo}
-            category={post.category}
+            viewerId={viewerId}
+            post={{
+              id: post.id,
+              caption: post.caption,
+              createdAt: post.createdAt,
+              locationText: post.locationText,
+              category: post.category,
+              hashtags: post.hashtags.map((h) => h.hashtag.tag),
+              isPrivate: post.isPrivate,
+              author: post.author,
+              images: post.images,
+              counts: post._count,
+              latestComment: post.comments[0] ?? null,
+              viewerHasLiked: viewerId ? (post as any).likes?.length > 0 : false,
+            }}
           />
         ))}
       </div>

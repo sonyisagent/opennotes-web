@@ -1,7 +1,14 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getServerSession } from "next-auth";
 import { FaCamera, FaUsers, FaGlobe, FaLock } from "react-icons/fa";
+import { authOptions } from "@/lib/auth";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const session = await getServerSession(authOptions);
+  if (session?.user?.id) {
+    redirect("/feed");
+  }
   return (
     <div className="min-h-screen">
       {/* Hero */}
